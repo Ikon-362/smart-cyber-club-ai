@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Smart Cyber Club AI</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <p class="eyebrow">SMART MANAGEMENT · DEMO</p>
+      <h1>Smart Cyber Club AI</h1>
+      <p class="subtitle">Панель управления прогнозом загрузки игровых ПК</p>
+    </header>
+
+    <section class="notice"><strong>Демо-режим:</strong> обучение использует синтетические данные. Метрики появляются только после запуска обучения.</section>
+
+    <section class="grid status-grid">
+      <article class="card wide">
+        <div class="card-title"><h2>Состояние модели</h2><span id="modelBadge" class="badge neutral">Проверка</span></div>
+        <div id="statusContent" class="status-content">Загружаем данные модели…</div>
+        <button id="trainButton" class="primary">Обучить XGBoost-модель</button>
+        <p class="hint">Обучение создаёт модель и метрики локально на сервере.</p>
+      </article>
+      <article class="card metrics">
+        <h2>Метрики оценки</h2>
+        <dl>
+          <div><dt>MAE</dt><dd id="mae">—</dd></div>
+          <div><dt>RMSE</dt><dd id="rmse">—</dd></div>
+          <div><dt>R²</dt><dd id="r2">—</dd></div>
+        </dl>
+      </article>
+    </section>
+
+    <section class="grid forms-grid">
+      <article class="card">
+        <h2>Ручной прогноз</h2>
+        <form id="forecastForm" class="form-grid">
+          <label>Час<input name="hour" type="number" min="0" max="23" value="19" required></label>
+          <label>День недели<input name="day_of_week" type="number" min="0" max="6" value="5" required></label>
+          <label>Выходной<select name="is_weekend"><option value="0">Нет</option><option value="1" selected>Да</option></select></label>
+          <label>Праздник<select name="is_holiday"><option value="0" selected>Нет</option><option value="1">Да</option></select></label>
+          <label>Активных ПК<input name="active_stations" type="number" min="1" value="60" required></label>
+          <label>Текущая загрузка<input name="rolling_occupancy" type="number" min="0" max="1" step="0.01" value="0.58" required></label>
+          <button class="primary" type="submit">Рассчитать</button>
+        </form>
+        <div id="forecastResult" class="result">Сначала обучите модель.</div>
+      </article>
+
+      <article class="card">
+        <h2>Пакетный прогноз CSV</h2>
+        <p class="hint">Столбцы: hour, day_of_week, is_weekend, is_holiday, active_stations, rolling_occupancy.</p>
+        <form id="uploadForm" class="upload-form">
+          <input id="csvFile" type="file" accept=".csv,text/csv" required>
+          <button class="primary" type="submit">Загрузить и спрогнозировать</button>
+        </form>
+        <div id="uploadResult" class="result">Результат появится здесь.</div>
+      </article>
+    </section>
+
+    <section class="card table-card">
+      <h2>Результаты пакетного прогноза</h2>
+      <div class="table-wrap"><table id="resultsTable"><thead></thead><tbody><tr><td>Нет данных</td></tr></tbody></table></div>
+    </section>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>

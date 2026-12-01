@@ -23,7 +23,7 @@ def main() -> None:
     missing = set(FEATURE_COLUMNS).difference(data.columns)
     if missing:
         raise ValueError(f"Input is missing columns: {', '.join(sorted(missing))}")
-    data["predicted_occupancy_rate"] = model = joblib.load(model_path).predict(data[FEATURE_COLUMNS])
+    data["predicted_occupancy_rate"] = joblib.load(model_path).predict(data[FEATURE_COLUMNS])
     data["predicted_occupied_pcs"] = (data["predicted_occupancy_rate"] * data["active_stations"]).round().astype(int)
     arguments.output.parent.mkdir(parents=True, exist_ok=True)
     data.to_csv(arguments.output, index=False)

@@ -33,13 +33,15 @@ python machine_learning/scripts/predict.py --input machine_learning/data/generat
 
 `train.py` создаёт синтетический набор данных, обучает `XGBRegressor`, сохраняет модель и записывает вычисленные MAE, RMSE и R² в `machine_learning/artifacts/metrics.json`. Числа появляются только после локального обучения.
 
-## API
+## Веб-панель и API
 
 ```bash
 uvicorn backend.app.main:app --reload
 ```
 
-Проверка: `GET /health`.
+Откройте `http://127.0.0.1:8000`. В панели можно обучить демонстрационную модель, проверить метрики и сделать одиночный или пакетный прогноз CSV. Данные обучения явно обозначены как синтетические.
+
+API: `GET /health`, `GET /model/status`, `POST /model/train`, `POST /forecast`, `POST /model/predict/csv`.
 
 ## Senet CSV
 
