@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.pytest_cache/
+machine_learning/artifacts/
+machine_learning/data/generated/
