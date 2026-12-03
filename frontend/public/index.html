@@ -3,28 +3,38 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#08111f">
   <title>Smart Cyber Club AI</title>
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
   <main class="shell">
-    <header>
-      <p class="eyebrow">SMART MANAGEMENT · DEMO</p>
-      <h1>Smart Cyber Club AI</h1>
-      <p class="subtitle">Панель управления прогнозом загрузки игровых ПК</p>
+    <header class="hero">
+      <div>
+        <p class="eyebrow">SMART MANAGEMENT · ПАНЕЛЬ КЛУБА</p>
+        <h1>Smart Cyber Club AI</h1>
+        <p class="subtitle">Управление прогнозом загрузки, видео-проверками и данными Senet POS</p>
+      </div>
+      <span class="demo-pill">ТЕСТОВЫЙ РЕЖИМ</span>
     </header>
 
-    <section class="notice"><strong>Демо-режим:</strong> обучение использует синтетические данные. Метрики появляются только после запуска обучения.</section>
+    <section class="notice" aria-label="Ограничения демонстрационного режима">
+      <strong>Данные модели синтетические.</strong> Видео-детектор служит для проверки кадров и не выдаёт подтверждённую занятость ПК. Senet CSV сохраняется в PostgreSQL при настроенном DATABASE_URL; без базы доступен предварительный просмотр.
+    </section>
 
-    <section class="grid status-grid">
-      <article class="card wide">
-        <div class="card-title"><h2>Состояние модели</h2><span id="modelBadge" class="badge neutral">Проверка</span></div>
-        <div id="statusContent" class="status-content">Загружаем данные модели…</div>
+    <section class="grid status-grid" aria-label="Состояние модели">
+      <article class="card status-card">
+        <div class="card-title">
+          <div><p class="section-kicker">ПРОГНОЗИРОВАНИЕ</p><h2>Состояние модели</h2></div>
+          <span id="modelBadge" class="badge neutral">Проверка</span>
+        </div>
+        <p id="statusContent" class="status-content">Загружаем данные модели…</p>
         <button id="trainButton" class="primary">Обучить XGBoost-модель</button>
         <p class="hint">Обучение создаёт модель и метрики локально на сервере.</p>
       </article>
       <article class="card metrics">
-        <h2>Метрики оценки</h2>
+        <p class="section-kicker">ОЦЕНКА МОДЕЛИ</p>
+        <h2>Метрики на тестовой выборке</h2>
         <dl>
           <div><dt>MAE</dt><dd id="mae">—</dd></div>
           <div><dt>RMSE</dt><dd id="rmse">—</dd></div>
@@ -33,9 +43,53 @@
       </article>
     </section>
 
+    <section class="section-heading">
+      <div><p class="section-kicker">ОПЕРАЦИОННЫЕ ДАННЫЕ</p><h2>Управление клубом</h2></div>
+      <p>Обрабатывайте выгрузки и тестовые записи в одном месте.</p>
+    </section>
+
+    <section class="grid management-grid">
+      <article class="card">
+        <div class="card-title">
+          <div><p class="section-kicker">SENET POS</p><h3>Проверка CSV-сессий</h3></div>
+          <a class="text-link" href="/senet/template.csv">Шаблон CSV ↗</a>
+        </div>
+        <p class="hint">Поля: external_id, station_code, started_at, ended_at, amount. Даты должны включать часовой пояс.</p>
+        <form id="senetForm" class="upload-form">
+          <label class="file-picker">Выберите CSV Senet<input id="senetFile" type="file" accept=".csv,text/csv" required></label>
+          <button class="primary" type="submit">Проверить CSV Senet</button>
+        </form>
+        <pre id="senetResult" class="result" aria-live="polite">Сводка появится после проверки выгрузки.</pre>
+        <div class="table-wrap compact-table"><table id="senetTable"><thead></thead><tbody><tr><td>Нет данных</td></tr></tbody></table></div>
+      </article>
+
+      <article class="card">
+        <div class="card-title">
+          <div><p class="section-kicker">COMPUTER VISION</p><h3>Тестовое видео</h3></div>
+          <span class="soft-label">OpenCV HOG</span>
+        </div>
+        <p class="hint">Для проверки выберите короткое видео с одним игровым местом в кадре. Файл до 250 МБ; выборки берутся с заданным интервалом.</p>
+        <form id="videoForm" class="upload-form">
+          <label class="file-picker">Выберите видео<input id="videoFile" type="file" accept=".mp4,.mov,.avi,.mkv,.webm,video/*" required></label>
+          <div class="form-grid two-fields">
+            <label>Код станции<input id="stationCode" type="text" maxlength="32" value="TEST-PC" required></label>
+            <label>Интервал, секунды<input id="sampleInterval" type="number" min="0.1" max="60" step="0.1" value="2" required></label>
+          </div>
+          <button class="primary" type="submit">Проверить тестовое видео</button>
+        </form>
+        <pre id="videoResult" class="result" aria-live="polite">Показатели кадров появятся после анализа видео.</pre>
+        <div class="table-wrap compact-table"><table id="videoTable"><thead></thead><tbody><tr><td>Нет данных</td></tr></tbody></table></div>
+      </article>
+    </section>
+
+    <section class="section-heading">
+      <div><p class="section-kicker">ПЛАНИРОВАНИЕ</p><h2>Прогноз загрузки</h2></div>
+      <p>Одиночный расчёт или загрузка строк из подготовленного CSV.</p>
+    </section>
+
     <section class="grid forms-grid">
       <article class="card">
-        <h2>Ручной прогноз</h2>
+        <h3>Ручной прогноз</h3>
         <form id="forecastForm" class="form-grid">
           <label>Час<input name="hour" type="number" min="0" max="23" value="19" required></label>
           <label>День недели<input name="day_of_week" type="number" min="0" max="6" value="5" required></label>
@@ -43,26 +97,27 @@
           <label>Праздник<select name="is_holiday"><option value="0" selected>Нет</option><option value="1">Да</option></select></label>
           <label>Активных ПК<input name="active_stations" type="number" min="1" value="60" required></label>
           <label>Текущая загрузка<input name="rolling_occupancy" type="number" min="0" max="1" step="0.01" value="0.58" required></label>
-          <button class="primary" type="submit">Рассчитать</button>
+          <button class="primary" type="submit">Рассчитать прогноз</button>
         </form>
-        <div id="forecastResult" class="result">Сначала обучите модель.</div>
+        <div id="forecastResult" class="result" aria-live="polite">Сначала обучите модель.</div>
       </article>
 
       <article class="card">
-        <h2>Пакетный прогноз CSV</h2>
-        <p class="hint">Столбцы: hour, day_of_week, is_weekend, is_holiday, active_stations, rolling_occupancy.</p>
+        <h3>Пакетный прогноз CSV</h3>
+        <p class="hint">Нужны столбцы: hour, day_of_week, is_weekend, is_holiday, active_stations, rolling_occupancy.</p>
         <form id="uploadForm" class="upload-form">
-          <input id="csvFile" type="file" accept=".csv,text/csv" required>
+          <label class="file-picker">Выберите CSV для прогноза<input id="csvFile" type="file" accept=".csv,text/csv" required></label>
           <button class="primary" type="submit">Загрузить и спрогнозировать</button>
         </form>
-        <div id="uploadResult" class="result">Результат появится здесь.</div>
+        <div id="uploadResult" class="result" aria-live="polite">Результат появится здесь.</div>
       </article>
     </section>
 
     <section class="card table-card">
-      <h2>Результаты пакетного прогноза</h2>
+      <div class="card-title"><div><p class="section-kicker">РЕЗУЛЬТАТЫ</p><h3>Пакетный прогноз</h3></div></div>
       <div class="table-wrap"><table id="resultsTable"><thead></thead><tbody><tr><td>Нет данных</td></tr></tbody></table></div>
     </section>
+    <footer>Smart Cyber Club AI <span>·</span> CSV и видео обрабатываются в демонстрационном режиме</footer>
   </main>
   <script src="/static/app.js"></script>
 </body>

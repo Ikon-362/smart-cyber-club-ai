@@ -1,14 +1,14 @@
 # Архитектура
 
 ```text
-Senet CSV -> integration/senet -> database
-тестовые видео -> computer_vision -> database
-database -> machine_learning -> FastAPI -> frontend
+Senet CSV -> integration/senet -> PostgreSQL (if configured) -> FastAPI
+тестовые видео -> computer_vision -> frame observations in FastAPI
+synthetic occupancy data -> machine_learning -> FastAPI -> frontend
 ```
 
-- `integration/senet` валидирует и нормализует CSV-выгрузку POS.
-- `computer_vision` выделяет интерфейсы для анализа заранее записанных видео; модель детекции добавляется после разметки данных.
+- `integration/senet` валидирует и нормализует CSV-выгрузку POS, возвращает сводку и ограниченный предварительный просмотр, а при наличии `DATABASE_URL` сохраняет сессии в `pos_sessions`.
+- `computer_vision` выборочно читает кадры тестового видео и запускает базовый HOG-детектор людей; он не формирует подтверждённые метки занятости.
 - `machine_learning` обучает прогноз загрузки на временных и календарных признаках.
 - `backend` выдаёт состояние сервиса и прогнозы для панели.
 
-PostgreSQL является целевой БД. В репозитории приведена исходная SQL-схема; запуск базы и миграции будут добавлены при подключении инфраструктуры.
+PostgreSQL является целевой БД. В репозитории приведена SQL-схема; автоматический запуск БД и миграции ещё не настроены.

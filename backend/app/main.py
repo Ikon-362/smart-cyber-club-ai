@@ -5,9 +5,9 @@ from pathlib import Path
 
 import joblib
 import pandas as pd
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 app = FastAPI(title="Smart Cyber Club AI", version="0.1.0")
@@ -20,9 +20,13 @@ sys.path.insert(0, str(PROJECT_ROOT / "machine_learning" / "src"))
 from smart_cyber_ml.data import FEATURE_COLUMNS, generate_synthetic_occupancy, write_synthetic_data
 from smart_cyber_ml.model import metrics_as_dict, train_and_evaluate
 from integration.senet.csv_adapter import load_sessions, summarize_sessions
+from computer_vision.analyzer import analyze_test_video
+from database.senet_repository import persist_senet_sessions
 
 MAX_VIDEO_BYTES = 250 * 1024 * 1024
 VIDEO_SUFFIXES = {".mp4", ".mov", ".avi", ".mkv", ".webm"}
+MAX_SENET_CSV_BYTES = 20 * 1024 * 1024
+SENET_PREVIEW_ROWS = 100
 
 
 class ForecastRequest(BaseModel):
@@ -91,14 +95,38 @@ async def import_senet_csv(file: UploadFile = File(...)) -> dict[str, object]:
     if not file.filename or not file.filename.lower().endswith(".csv"):
         raise HTTPException(status_code=400, detail="Upload a Senet CSV file.")
     try:
-        with tempfile.NamedTemporaryFile(suffix=".csv") as temporary:
-            content = await file.read(20 * 1024 * 1024 + 1)
-            if len(content) > 20 * 1024 * 1024:
-                raise HTTPException(status_code=413, detail="CSV file exceeds 20 MB.")
-            temporary.write(content)
-            temporary.flush()
-            sessions = load_sessions(temporary.name)
-        return {"summary": summarize_sessions(sessions), "rows": sessions.assign(started_at=sessions.started_at.astype(str), ended_at=sessions.ended_at.astype(str)).to_dict(orient="records")}
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            csv_path = Path(temporary_directory) / "senet.csv"
+            size = 0
+            with csv_path.open("wb") as temporary:
+                while chunk := await file.read(1024 * 1024):
+                    size += len(chunk)
+                    if size > MAX_SENET_CSV_BYTES:
+                        raise HTTPException(status_code=413, detail="CSV file exceeds 20 MB.")
+                    temporary.write(chunk)
+            sessions = load_sessions(csv_path)
+        try:
+            storage = persist_senet_sessions(sessions)
+        except Exception as error:
+            raise HTTPException(
+                status_code=503,
+                detail="Senet storage is unavailable. Verify DATABASE_URL and apply database/schema.sql.",
+            ) from error
+
+        preview = sessions.head(SENET_PREVIEW_ROWS).copy()
+        preview["started_at"] = preview["started_at"].astype(str)
+        preview["ended_at"] = preview["ended_at"].astype(str)
+        return {
+            "mode": "database_import" if storage["persisted"] else "preview_only",
+            "persisted": storage["persisted"],
+            "inserted": storage["inserted"],
+            "already_present": storage["already_present"],
+            "count": len(sessions),
+            "preview_count": len(preview),
+            "truncated": len(sessions) > len(preview),
+            "summary": summarize_sessions(sessions),
+            "rows": preview.to_dict(orient="records"),
+        }
     except HTTPException:
         raise
     except Exception as error:
@@ -106,38 +134,46 @@ async def import_senet_csv(file: UploadFile = File(...)) -> dict[str, object]:
 
 
 @app.post("/computer-vision/test-video")
-async def analyze_test_video(file: UploadFile = File(...)) -> dict[str, object]:
+async def analyze_test_video_upload(
+    file: UploadFile = File(...),
+    station_code: str = Form(default="TEST-PC", min_length=1, max_length=32),
+    sample_interval_seconds: float = Form(default=2.0, gt=0, le=60),
+) -> dict[str, object]:
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in VIDEO_SUFFIXES:
         raise HTTPException(status_code=400, detail="Upload an MP4, MOV, AVI, MKV, or WebM video.")
-    content = await file.read(MAX_VIDEO_BYTES + 1)
-    if len(content) > MAX_VIDEO_BYTES:
-        raise HTTPException(status_code=413, detail="Video exceeds 250 MB.")
-    try:
-        import cv2
-    except ImportError as error:
-        raise HTTPException(status_code=503, detail="Install opencv-python-headless to analyze test videos.") from error
-    with tempfile.NamedTemporaryFile(suffix=suffix) as temporary:
-        temporary.write(content)
-        temporary.flush()
-        capture = cv2.VideoCapture(temporary.name)
-        if not capture.isOpened():
-            raise HTTPException(status_code=400, detail="Unable to open video file.")
-        fps = capture.get(cv2.CAP_PROP_FPS) or 0
-        frame_count = int(capture.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
-        interval = max(1, int(fps * 2))
-        observations = []
-        index = 0
-        while len(observations) < 300:
-            ok, frame = capture.read()
-            if not ok:
-                break
-            if index % interval == 0:
-                gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-                observations.append({"frame": index, "observed_seconds": round(index / fps, 2) if fps else 0, "mean_brightness": round(float(gray.mean()), 2), "motion_score": 0.0})
-            index += 1
-        capture.release()
-    return {"analysis": "test_video_sampling", "model_available": False, "frame_count": frame_count, "sampled_frames": len(observations), "observations": observations, "message": "Test-video sampling only; no occupancy labels are inferred until a club-specific detector is validated."}
+    station_code = station_code.strip()
+    if not station_code:
+        raise HTTPException(status_code=422, detail="Station code cannot be empty.")
+    with tempfile.TemporaryDirectory() as temporary_directory:
+        video_path = Path(temporary_directory) / f"test-video{suffix}"
+        size = 0
+        with video_path.open("wb") as temporary:
+            while chunk := await file.read(1024 * 1024):
+                size += len(chunk)
+                if size > MAX_VIDEO_BYTES:
+                    raise HTTPException(status_code=413, detail="Video exceeds 250 MB.")
+                temporary.write(chunk)
+        try:
+            return analyze_test_video(
+                video_path,
+                station_code=station_code,
+                sample_interval_seconds=sample_interval_seconds,
+            )
+        except ImportError as error:
+            raise HTTPException(status_code=503, detail=str(error)) from error
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
+
+
+@app.get("/senet/template.csv")
+def senet_csv_template() -> Response:
+    content = "external_id,station_code,started_at,ended_at,amount\nsession-001,PC-01,2026-01-15T10:00:00+00:00,2026-01-15T12:00:00+00:00,1500.00\n"
+    return Response(
+        content=content,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": "attachment; filename=senet_sessions_template.csv"},
+    )
 
 
 @app.get("/")
